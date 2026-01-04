@@ -13,7 +13,7 @@ export const getTools = (businessId: string) => {
             parameters: z.object({
                 query: z.string().describe('The search query to find relevant information.'),
             }),
-            execute: async ({ query }) => {
+            execute: async ({ query }: { query: string }) => {
                 const supabase = await createClient()
                 const model = genAI.getGenerativeModel({ model: "text-embedding-004" });
 
@@ -48,7 +48,7 @@ export const getTools = (businessId: string) => {
             parameters: z.object({
                 key: z.string().describe('The attribute key to search for (e.g., "Hours", "Wifi", "Status"). Partial matches work.'),
             }),
-            execute: async ({ key }) => {
+            execute: async ({ key }: { key: string }) => {
                 const supabase = await createClient()
 
                 // Simple ilike search for MVP

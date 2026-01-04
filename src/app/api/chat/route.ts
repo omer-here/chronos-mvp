@@ -9,10 +9,8 @@ export async function POST(req: Request) {
         return new Response('Missing Business ID', { status: 400 })
     }
 
-    // In a real app, validate that businessId exists and is active.
-
-    const result = streamText({
-        model: google('gemini-1.5-flash'),
+    const result = await streamText({
+        model: google('gemini-flash-latest'),
         system: `You are a helpful AI assistant for a business. 
     You have access to the business's internal Knowledge Base (PDFs) and Dynamic Attributes (Status, Hours, etc).
     
@@ -23,8 +21,11 @@ export async function POST(req: Request) {
     5. Be polite, professional, and concise.`,
         messages,
         tools: getTools(businessId),
-        maxSteps: 5, // Allow multi-step reasoning
+        maxSteps: 5,
     })
 
     return result.toDataStreamResponse()
 }
+
+
+

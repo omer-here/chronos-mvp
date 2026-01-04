@@ -52,21 +52,11 @@ export async function POST(request: NextRequest) {
 
     try {
         const arrayBuffer = await file.arrayBuffer()
-        const buffer = Buffer.from(arrayBuffer)
-        // pdf-parse is a CommonJS module, use require
-        const pdf = require('pdf-parse')
-        let data;
-        try {
-            // Disable rendering to avoid canvas dependency
-            data = await pdf(buffer, {
-                max: 0, // Parse all pages
-                version: 'v1.10.100' // Try a more compatible version string if default fails
-            })
-        } catch (pdfError: any) {
-            console.error('PDF Parse Specific Error:', pdfError)
-            throw new Error(`PDF Parsing Failed: ${pdfError.message}`)
-        }
-        const text = data.text
+        // Use unpdf for serverless-friendly PDF parsing
+        // unpdf requires Uint8Array, not Buffer
+        const { extractText } = await import('unpdf')
+        const { text } = await extractText(new Uint8Array(arrayBuffer), { mergePages: true })
+
         console.log('Extracted text length:', text.length)
         console.log('Business ID:', businessId)
 
