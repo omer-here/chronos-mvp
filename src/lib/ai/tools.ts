@@ -7,6 +7,8 @@ import { createClient } from '@/lib/supabase/server'
 const genAI = new GoogleGenerativeAI(process.env.GOOGLE_GENERATIVE_AI_API_KEY || '')
 
 export const getTools = (businessId: string) => {
+    console.log('--- getTools Factory Called ---')
+    console.log('Business ID in Factory:', businessId)
     return {
         searchKnowledgeBase: tool({
             description: 'Search the business knowledge base (PDFs/Docs) for specific information. Use this to answer questions about policies, history, or detailed content.',
@@ -62,7 +64,7 @@ export const getTools = (businessId: string) => {
                 if (!attrs || attrs.length === 0) {
                     // Fallback: Get all attributes if specific search fails to give context
                     const { data: allAttrs } = await supabase.from('business_attributes').select('key, value').eq('business_id', businessId).limit(20)
-                    return `No exact match for "${key}". Here are all known attributes:\n` + allAttrs?.map(a => `${a.key}: ${a.value}`).join('\n')
+                    return `No exact match for "${key}". Here are all known attributes:\n` + (allAttrs?.map(a => `${a.key}: ${a.value}`).join('\n') || 'None found.')
                 }
 
                 return attrs.map(a => `${a.key}: ${a.value}`).join('\n')
