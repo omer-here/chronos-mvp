@@ -1,10 +1,15 @@
 import { z } from 'zod'
 import { tool } from 'ai'
-import { GoogleGenerativeAI } from '@google/generative-ai'
 import { createClient } from '@/lib/supabase/server'
+import { generateEmbedding, getEmbeddingProviderName } from './embeddings'
 
-// Initialize Gemini for Embeddings
-const genAI = new GoogleGenerativeAI(process.env.GOOGLE_GENERATIVE_AI_API_KEY || '')
+type KnowledgeChunk = {
+    content: string
+    filename?: string | null
+    page_number?: number | null
+    section_title?: string | null
+    similarity: number
+}
 
 export const getTools = (businessId: string) => {
     console.log('--- getTools Factory Called ---')
@@ -17,17 +22,15 @@ export const getTools = (businessId: string) => {
             }),
             execute: async ({ query }: { query: string }) => {
                 const supabase = await createClient()
-                const model = genAI.getGenerativeModel({ model: "text-embedding-004" });
 
                 // 1. Generate Embedding
-                const result = await model.embedContent(query)
-                const embedding = result.embedding.values
+                const embedding = await generateEmbedding(query)
 
                 // 2. Search Vectors
                 const { data: chunks, error } = await supabase.rpc('match_document_sections', {
                     query_embedding: embedding,
-                    match_threshold: 0.5, // 50% similarity
-                    match_count: 5,
+                    match_threshold: Number(process.env.KNOWLEDGE_MATCH_THRESHOLD || 0.45),
+                    match_count: Number(process.env.KNOWLEDGE_MATCH_COUNT || 8),
                     filter_business_id: businessId
                 })
 
@@ -37,11 +40,19 @@ export const getTools = (businessId: string) => {
                 }
 
                 if (!chunks || chunks.length === 0) {
-                    return "No relevant information found in the knowledge base."
+                    return `No relevant information found in the knowledge base using ${getEmbeddingProviderName()} embeddings.`
                 }
 
                 // 3. Return Context
-                return chunks.map((c: any) => c.content).join('\n\n')
+                return (chunks as KnowledgeChunk[]).map((c, index) => {
+                    const source = [
+                        c.filename,
+                        c.page_number ? `page ${c.page_number}` : null,
+                        c.section_title
+                    ].filter(Boolean).join(', ')
+
+                    return `Result ${index + 1}${source ? ` (${source})` : ''} [similarity: ${Number(c.similarity).toFixed(3)}]\n${c.content}`
+                }).join('\n\n')
             },
         }),
 
@@ -64,7 +75,10 @@ export const getTools = (businessId: string) => {
                 if (!attrs || attrs.length === 0) {
                     // Fallback: Get all attributes if specific search fails to give context
                     const { data: allAttrs } = await supabase.from('business_attributes').select('key, value').eq('business_id', businessId).limit(20)
-                    return `No exact match for "${key}". Here are all known attributes:\n` + (allAttrs?.map(a => `${a.key}: ${a.value}`).join('\n') || 'None found.')
+                    const known = allAttrs?.map(a => `${a.key}: ${a.value}`).join('\n')
+                    return known
+                        ? `The "${key}" attribute is not set. Other known attributes:\n${known}`
+                        : `The "${key}" attribute is not set, and this business has no known attributes.`
                 }
 
                 return attrs.map(a => `${a.key}: ${a.value}`).join('\n')

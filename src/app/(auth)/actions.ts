@@ -11,12 +11,25 @@ const authSchema = z.object({
     password: z.string().min(6),
 })
 
+const loginErrorUrl = (message: string) =>
+    '/login?error=' + encodeURIComponent(message)
+
+const loginMessageUrl = (message: string) =>
+    '/login?message=' + encodeURIComponent(message)
+
 export async function login(formData: FormData) {
     const supabase = await createClient()
 
-    // Parse
-    const email = formData.get('email') as string
-    const password = formData.get('password') as string
+    const parsed = authSchema.safeParse({
+        email: formData.get('email'),
+        password: formData.get('password'),
+    })
+
+    if (!parsed.success) {
+        redirect(loginErrorUrl('Email must be valid and password must be at least 6 characters.'))
+    }
+
+    const { email, password } = parsed.data
 
     const { error } = await supabase.auth.signInWithPassword({
         email,
@@ -24,7 +37,7 @@ export async function login(formData: FormData) {
     })
 
     if (error) {
-        redirect('/login?error=' + error.message)
+        redirect(loginErrorUrl(error.message))
     }
 
     revalidatePath('/', 'layout')
@@ -34,16 +47,28 @@ export async function login(formData: FormData) {
 export async function signup(formData: FormData) {
     const supabase = await createClient()
 
-    const email = formData.get('email') as string
-    const password = formData.get('password') as string
+    const parsed = authSchema.safeParse({
+        email: formData.get('email'),
+        password: formData.get('password'),
+    })
 
-    const { error } = await supabase.auth.signUp({
+    if (!parsed.success) {
+        redirect('/login?error=' + encodeURIComponent('Email must be valid and password must be at least 6 characters.'))
+    }
+
+    const { email, password } = parsed.data
+
+    const { data, error } = await supabase.auth.signUp({
         email,
         password,
     })
 
     if (error) {
-        redirect('/login?error=' + error.message)
+        redirect(loginErrorUrl(error.message))
+    }
+
+    if (!data.session) {
+        redirect(loginMessageUrl('Signup worked. Check your email to confirm the account before logging in.'))
     }
 
     revalidatePath('/', 'layout')

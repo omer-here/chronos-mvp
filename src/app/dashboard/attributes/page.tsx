@@ -19,7 +19,7 @@ export default async function AttributesPage() {
         <div className="p-8 space-y-6">
             <div>
                 <h2 className="text-2xl font-bold tracking-tight">Dynamic Attributes</h2>
-                <p className="text-muted-foreground">Manage real-time data your AI can access (e.g., "Hours", "Wifi Pass", "Status").</p>
+                <p className="text-muted-foreground">Manage real-time data your AI can access (e.g., &quot;Hours&quot;, &quot;Wifi Pass&quot;, &quot;Status&quot;).</p>
             </div>
             <Separator />
 

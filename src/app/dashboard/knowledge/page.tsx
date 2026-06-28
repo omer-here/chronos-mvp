@@ -2,6 +2,13 @@ import { createClient } from '@/lib/supabase/server'
 import { UploadCard } from './UploadCard'
 import { Separator } from "@/components/ui/separator"
 
+type DocumentRow = {
+    id: string
+    filename: string
+    created_at: string
+    status: string
+}
+
 export default async function KnowledgePage() {
     const supabase = await createClient()
 
@@ -34,7 +41,7 @@ export default async function KnowledgePage() {
                     <h3 className="text-lg font-medium">Your Documents</h3>
                     {documents && documents.length > 0 ? (
                         <div className="border rounded-md divide-y bg-white">
-                            {documents.map((doc: any) => (
+                            {(documents as DocumentRow[]).map((doc) => (
                                 <div key={doc.id} className="p-4 flex justify-between items-center">
                                     <div>
                                         <p className="font-medium">{doc.filename}</p>

@@ -70,6 +70,16 @@ Building this MVP involved navigating the bleeding edge of AI SDKs and Next.js s
     NEXT_PUBLIC_SUPABASE_URL=your_supabase_url
     NEXT_PUBLIC_SUPABASE_ANON_KEY=your_supabase_key
     GOOGLE_GENERATIVE_AI_API_KEY=your_gemini_key
+    OPENAI_API_KEY=your_openai_key
+
+    # Optional switches. Defaults keep the old Gemini behavior.
+    AI_CHAT_PROVIDER=google # google | openai
+    AI_EMBEDDING_PROVIDER=google # google | openai
+    GOOGLE_CHAT_MODEL=gemini-flash-latest
+    GOOGLE_EMBEDDING_MODEL=gemini-embedding-001
+    OPENAI_CHAT_MODEL=gpt-4o-mini
+    OPENAI_EMBEDDING_MODEL=text-embedding-3-small
+    OPENAI_EMBEDDING_DIMENSIONS=768
     ```
 
 4.  **Run Development Server**

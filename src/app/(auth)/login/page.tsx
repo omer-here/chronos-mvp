@@ -38,6 +38,9 @@ export default async function LoginPage({
                     {params?.error && (
                         <p className="text-sm text-red-500">{params.error}</p>
                     )}
+                    {params?.message && (
+                        <p className="text-sm text-green-600">{params.message}</p>
+                    )}
                 </CardContent>
                 <CardFooter className="flex flex-col gap-2">
                     <Button formAction={login} className="w-full">Sign in</Button>

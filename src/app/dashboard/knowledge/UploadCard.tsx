@@ -6,6 +6,13 @@ import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/componen
 import { Input } from "@/components/ui/input"
 import { useRouter } from 'next/navigation'
 
+type IngestResponse = {
+    chunks?: number
+    skipped?: boolean
+    reason?: string
+    error?: string
+}
+
 export function UploadCard() {
     const [file, setFile] = useState<File | null>(null)
     const [loading, setLoading] = useState(false)
@@ -25,17 +32,18 @@ export function UploadCard() {
                 method: 'POST',
                 body: formData
             })
-            const data = await res.json()
+            const data = await res.json() as IngestResponse
 
             if (res.ok) {
-                setMessage(`Success! Indexed ${data.chunks} chunks.`)
+                setMessage(data.skipped ? data.reason || 'Document unchanged.' : `Success! Indexed ${data.chunks} chunks.`)
                 setFile(null)
                 router.refresh()
             } else {
                 setMessage(`Error: ${data.error}`)
             }
-        } catch (e: any) {
-            setMessage(`Error: ${e.message}`)
+        } catch (e: unknown) {
+            const message = e instanceof Error ? e.message : 'Unknown upload error'
+            setMessage(`Error: ${message}`)
         } finally {
             setLoading(false)
         }

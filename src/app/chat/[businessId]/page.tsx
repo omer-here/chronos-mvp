@@ -5,10 +5,22 @@ import { useParams } from 'next/navigation'
 import { useEffect, useRef } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Card, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Skeleton } from '@/components/ui/skeleton'
+
+type ToolInvocation = {
+    toolName: string
+    toolCallId: string
+    state: string
+}
+
+type ChatMessage = {
+    id: string
+    role: string
+    content: string
+    toolInvocations?: ToolInvocation[]
+}
 
 export default function ChatPage() {
     const { businessId } = useParams()
@@ -19,6 +31,7 @@ export default function ChatPage() {
         body: { businessId },
         onError: (err: Error) => console.error(err)
     })
+    const chatMessages = messages as ChatMessage[]
 
     // Auto-scroll
     useEffect(() => {
@@ -43,13 +56,13 @@ export default function ChatPage() {
 
                 <ScrollArea className="flex-1 p-4">
                     <div className="flex flex-col gap-4">
-                        {messages.length === 0 && (
+                        {chatMessages.length === 0 && (
                             <div className="text-center text-sm text-gray-500 mt-10">
                                 <p>👋 Hi! How can I help you today?</p>
                             </div>
                         )}
 
-                        {messages.map((m: any) => (
+                        {chatMessages.map((m) => (
                             <div key={m.id} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
                                 <div className={`max-w-[80%] rounded-2xl px-4 py-2 text-sm ${m.role === 'user'
                                     ? 'bg-blue-600 text-white rounded-br-none'
@@ -59,7 +72,7 @@ export default function ChatPage() {
                                     {m.content}
 
                                     {/* Render Tool Invocations (Visual Feedback) */}
-                                    {m.toolInvocations?.map((toolInvocation: any) => {
+                                    {m.toolInvocations?.map((toolInvocation) => {
                                         const { toolName, toolCallId, state } = toolInvocation
 
                                         if (state === 'result') {
@@ -79,7 +92,7 @@ export default function ChatPage() {
                             </div>
                         ))}
 
-                        {isLoading && messages[messages.length - 1]?.role === 'user' && (
+                        {isLoading && chatMessages[chatMessages.length - 1]?.role === 'user' && (
                             <div className="flex justify-start">
                                 <div className="bg-gray-100 rounded-2xl px-4 py-2 rounded-bl-none w-16">
                                     <Skeleton className="h-2 w-full bg-gray-300" />

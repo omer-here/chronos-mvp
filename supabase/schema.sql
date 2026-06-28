@@ -55,9 +55,14 @@ create table documents (
   id uuid primary key default gen_random_uuid(),
   business_id uuid references businesses on delete cascade not null,
   filename text not null,
+  file_hash text,
+  embedding_provider text default 'google',
   status text default 'pending', -- pending, indexing, active, error
   created_at timestamptz default now()
 );
+
+create index documents_business_file_hash_idx
+  on documents (business_id, filename, file_hash);
 
 -- RLS for Documents
 alter table documents enable row level security;
@@ -70,9 +75,21 @@ create policy "Owners can manage documents"
 create table document_sections (
   id uuid primary key default gen_random_uuid(),
   document_id uuid references documents on delete cascade not null,
+  business_id uuid references businesses on delete cascade,
   content text not null,
+  content_hash text,
+  page_number int,
+  section_title text,
+  chunk_index int,
+  embedding_provider text default 'google',
   embedding vector(768) -- Gemini Dimension
 );
+
+create index document_sections_business_idx
+  on document_sections (business_id);
+
+create index document_sections_content_hash_idx
+  on document_sections (document_id, content_hash);
 
 -- RLS for Sections
 alter table document_sections enable row level security;
@@ -91,6 +108,9 @@ create or replace function match_document_sections (
 returns table (
   id uuid,
   content text,
+  filename text,
+  page_number int,
+  section_title text,
   similarity float
 )
 language plpgsql
@@ -100,6 +120,9 @@ begin
     select
       document_sections.id,
       document_sections.content,
+      documents.filename,
+      document_sections.page_number,
+      document_sections.section_title,
       1 - (document_sections.embedding <=> query_embedding) as similarity
     from document_sections
     join documents on documents.id = document_sections.document_id

@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
-import { GoogleGenerativeAI } from '@google/generative-ai'
-
-const genAI = new GoogleGenerativeAI(process.env.GOOGLE_GENERATIVE_AI_API_KEY || '')
+import { createDocumentChunks } from '@/lib/ai/chunking'
+import { generateEmbeddings, getEmbeddingProviderName, hashContent } from '@/lib/ai/embeddings'
 
 export async function POST(request: NextRequest) {
     const supabase = await createClient()
@@ -52,52 +51,93 @@ export async function POST(request: NextRequest) {
 
     try {
         const arrayBuffer = await file.arrayBuffer()
+        const fileHash = hashContent(`${file.name}:${arrayBuffer.byteLength}:${Buffer.from(arrayBuffer).toString('base64')}`)
+
         // Use unpdf for serverless-friendly PDF parsing
         // unpdf requires Uint8Array, not Buffer
         const { extractText } = await import('unpdf')
-        const { text } = await extractText(new Uint8Array(arrayBuffer), { mergePages: true })
+        const { text } = await extractText(new Uint8Array(arrayBuffer), { mergePages: false })
+        const pages = Array.isArray(text)
+            ? text.map((pageText: string, index: number) => ({ pageNumber: index + 1, text: pageText }))
+            : [{ pageNumber: 1, text }]
 
-        console.log('Extracted text length:', text.length)
+        console.log('Extracted pages:', pages.length)
         console.log('Business ID:', businessId)
 
-        // 4. Create Document Record
-        const { data: doc, error: docError } = await supabase.from('documents').insert({
-            business_id: businessId,
-            filename: file.name,
-            status: 'indexing'
-        }).select().single()
+        const existingDocument = await supabase
+            .from('documents')
+            .select('id, status')
+            .eq('business_id', businessId)
+            .eq('filename', file.name)
+            .eq('file_hash', fileHash)
+            .maybeSingle()
 
-        if (docError) throw docError
-
-        // 5. Chunking (Simple Split by Paragraphs for MVP)
-        // In prod, use RecursiveCharacterTextSplitter from Langchain
-        const chunks = text.split(/\n\s*\n/).filter((c: string) => c.length > 50)
-        console.log('Number of chunks created:', chunks.length)
-
-        // 6. Generate Embeddings & Store
-        const model = genAI.getGenerativeModel({ model: "text-embedding-004" });
-
-        const sectionsToInsert: Array<{
-            document_id: string
-            content: string
-            embedding: number[]
-        }> = []
-
-        // Batch processing could be added here
-        for (const chunk of chunks) {
-            const result = await model.embedContent(chunk)
-            const embedding = result.embedding.values as number[]
-
-            sectionsToInsert.push({
-                document_id: doc.id,
-                content: chunk,
-                embedding: embedding
+        if (!existingDocument.error && existingDocument.data?.status === 'active') {
+            return NextResponse.json({
+                success: true,
+                skipped: true,
+                reason: 'Document content is unchanged.',
             })
         }
 
+        // 4. Create Document Record
+        let { data: doc, error: docError } = await supabase.from('documents').insert({
+            business_id: businessId,
+            filename: file.name,
+            status: 'indexing',
+            file_hash: fileHash,
+            embedding_provider: getEmbeddingProviderName(),
+        }).select().single()
+
+        if (docError) {
+            const fallback = await supabase.from('documents').insert({
+                business_id: businessId,
+                filename: file.name,
+                status: 'indexing'
+            }).select().single()
+
+            doc = fallback.data
+            docError = fallback.error
+        }
+
+        if (docError) throw docError
+
+        // 5. Chunk by page, headings, and bounded character windows.
+        const chunks = createDocumentChunks(pages)
+        console.log('Number of chunks created:', chunks.length)
+
+        if (chunks.length === 0) {
+            await supabase.from('documents').update({ status: 'error' }).eq('id', doc.id)
+            return NextResponse.json({ error: 'No usable text found in PDF.' }, { status: 400 })
+        }
+
+        // 6. Generate Embeddings & Store
+        const embeddings = await generateEmbeddings(chunks.map((chunk) => chunk.content))
+
+        const sectionsToInsert = chunks.map((chunk, index) => ({
+            document_id: doc.id,
+            business_id: businessId,
+            content: chunk.content,
+            embedding: embeddings[index],
+            content_hash: chunk.contentHash,
+            page_number: chunk.pageNumber,
+            section_title: chunk.sectionTitle,
+            chunk_index: chunk.chunkIndex,
+            embedding_provider: getEmbeddingProviderName(),
+        }))
+
+        const legacySectionsToInsert = sectionsToInsert.map((section) => ({
+            document_id: section.document_id,
+            content: section.content,
+            embedding: section.embedding,
+        }))
+
         if (sectionsToInsert.length > 0) {
             const { error: vecError } = await supabase.from('document_sections').insert(sectionsToInsert)
-            if (vecError) throw vecError
+            if (vecError) {
+                const { error: legacyVecError } = await supabase.from('document_sections').insert(legacySectionsToInsert)
+                if (legacyVecError) throw legacyVecError
+            }
         }
 
         // Update Status
@@ -110,8 +150,9 @@ export async function POST(request: NextRequest) {
 
         return NextResponse.json({ success: true, chunks: sectionsToInsert.length })
 
-    } catch (error: any) {
+    } catch (error: unknown) {
         console.error('Ingest Error:', error)
-        return NextResponse.json({ error: error.message }, { status: 500 })
+        const message = error instanceof Error ? error.message : 'Unknown ingest error'
+        return NextResponse.json({ error: message }, { status: 500 })
     }
 }
